@@ -1,0 +1,15 @@
+[Unit]
+Description=python-validity driver D-Bus service (06cb:009a)
+After=dbus.service open-fprintd.service
+Wants=open-fprintd.service
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+ExecStart=/usr/local/lib/python-validity/dbus-service
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

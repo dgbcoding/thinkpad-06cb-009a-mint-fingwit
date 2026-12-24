@@ -1,0 +1,155 @@
+--- a/dbus_service/open-fprintd
++++ b/dbus_service/open-fprintd
+@@ -4,7 +4,7 @@
+ import dbus.mainloop.glib
+ import dbus.service
+ dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+-from gi.repository import GObject
++from gi.repository import GLib
+ import logging
+ import argparse
+ 
+@@ -22,5 +22,5 @@
+     bus_name = dbus.service.BusName('net.reactivated.Fprint', dbus.SystemBus())
+     server = Manager(bus_name)
+ 
+-    GObject.MainLoop().run()
++    GLib.MainLoop().run()
+ 
+--- a/openfprintd/device.py
++++ b/openfprintd/device.py
+@@ -35,11 +35,12 @@
+         dbus.service.Object.__init__(self, bus_name, '/net/reactivated/Fprint/Device/%d' % Device.cnt)
+         Device.cnt += 1
+         self.bus = bus_name.get_bus()
++        self.target = None
+         self.target_props = dbus.Dictionary({ 
+-                'name':  'DBus driver', 
+-                'num-enroll-stages': 5,
+-                'scan-type': 'press'
+-            })
++                'name': dbus.String('Synaptics Metallica MIS Touch Fingerprint Reader'), 
++                'num-enroll-stages': dbus.Int32(7),
++                'scan-type': dbus.String('press')
++            }, signature='sv')
+         self.owner_watcher = None
+         self.claimed_by = None
+         self.claim_sender = None
+@@ -128,7 +129,10 @@
+             username=pw.pw_name
+ 
+         def cb():
+-            callback(self.target.ListEnrolledFingers(username, signature='s'))
++            try:
++                callback(self.target.ListEnrolledFingers(username, signature='s'))
++            except Exception as e:
++                errback(e)
+ 
+         self.proxy_call(cb)
+ 
+@@ -137,6 +141,22 @@
+                          out_signature='',
+                          connection_keyword='connection',
+                          sender_keyword='sender')
++    def DeleteEnrolledFinger(self, finger_name, sender, connection):
++        logging.debug('DeleteEnrolledFinger: %s' % finger_name)
++
++        if self.owner_watcher is None or self.claim_sender != sender:
++            raise ClaimDevice()
++
++        if self.target is None:
++            raise dbus.DBusException('No backend device registered', name='net.reactivated.Fprint.Error.NoSuchDevice')
++
++        return self.target.DeleteEnrolledFinger(self.claimed_by, finger_name, signature='ss')
++
++    @dbus.service.method(dbus_interface=INTERFACE_NAME,
++                         in_signature='s', 
++                         out_signature='',
++                         connection_keyword='connection',
++                         sender_keyword='sender')
+     def DeleteEnrolledFingers(self, username, sender, connection):
+         logging.debug('DeleteEnrolledFingers: %s' % username)
+ 
+@@ -147,6 +167,9 @@
+         elif username != pw.pw_name and uid != 0:
+             raise PermissionDenied()
+ 
++        if self.target is None:
++            raise dbus.DBusException('No backend device registered', name='net.reactivated.Fprint.Error.NoSuchDevice')
++
+         return self.target.DeleteEnrolledFingers(username, signature='s')
+ 
+     @dbus.service.method(dbus_interface=INTERFACE_NAME,
+@@ -160,6 +183,9 @@
+         if self.owner_watcher is None or self.claim_sender != sender:
+             raise ClaimDevice()
+ 
++        if self.target is None:
++            raise dbus.DBusException('No backend device registered', name='net.reactivated.Fprint.Error.NoSuchDevice')
++
+         return self.target.DeleteEnrolledFingers(self.claimed_by, signature='s')
+ 
+     # ------------------ Claim/Release --------------------------
+@@ -213,7 +239,8 @@
+             self.owner_watcher = None
+ 
+         if self.busy:
+-            self.target.Cancel(signature='')
++            if self.target is not None:
++                self.target.Cancel(signature='')
+             self.busy = False
+ 
+     # ------------------ Verify --------------------------
+@@ -229,6 +256,9 @@
+         if self.owner_watcher is None or self.claim_sender != sender:
+             raise ClaimDevice()
+ 
++        if self.target is None:
++            raise dbus.DBusException('No backend device registered', name='net.reactivated.Fprint.Error.NoSuchDevice')
++
+         self.busy = True
+         return self.target.VerifyStart(self.claimed_by, finger_name, signature='ss')
+ 
+@@ -245,7 +275,8 @@
+             raise ClaimDevice()
+         
+         self.busy = False
+-        self.target.Cancel(signature='')
++        if self.target is not None:
++            self.target.Cancel(signature='')
+ 
+     @dbus.service.signal(dbus_interface=INTERFACE_NAME, signature='s')
+     def VerifyFingerSelected(self, finger):
+@@ -270,6 +301,9 @@
+         if self.owner_watcher is None or self.claim_sender != sender:
+             raise ClaimDevice()
+ 
++        if self.target is None:
++            raise dbus.DBusException('No backend device registered', name='net.reactivated.Fprint.Error.NoSuchDevice')
++
+         self.busy = True
+         logging.debug('Actually calling target...')
+         rc = self.target.EnrollStart(self.claimed_by, finger_name, signature='ss')
+@@ -289,7 +323,8 @@
+             raise ClaimDevice()
+ 
+         self.busy = False
+-        self.target.Cancel(signature='')
++        if self.target is not None:
++            self.target.Cancel(signature='')
+ 
+ 
+     @dbus.service.signal(dbus_interface=INTERFACE_NAME, signature='sb')
+--- a/setup.py
++++ b/setup.py
+@@ -7,9 +7,5 @@
+       py_modules = [],
+       packages=['openfprintd'],
+       scripts=[],
+-      data_files=[
+-          ('share/dbus-1/system-services/', ['dbus_service/net.reactivated.Fprint.service']),
+-          ('share/dbus-1/system.d/', ['dbus_service/net.reactivated.Fprint.conf']),
+-          ('lib/open-fprintd/', ['dbus_service/open-fprintd', 'scripts/suspend.py', 'scripts/resume.py']),
+-      ]
++      data_files=[]
+ )

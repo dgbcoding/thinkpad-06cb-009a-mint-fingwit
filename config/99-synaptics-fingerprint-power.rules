@@ -1,0 +1,9 @@
+SUBSYSTEM!="usb", GOTO="synaptics_validity_end"
+ENV{DEVTYPE}!="usb_device", GOTO="synaptics_validity_end"
+ATTR{idVendor}!="06cb", GOTO="synaptics_validity_end"
+ATTR{idProduct}!="009a", GOTO="synaptics_validity_end"
+
+ACTION=="add|change", ATTR{power/control}="on", RUN+="/bin/systemctl --no-block start python3-validity.service"
+ACTION=="remove", RUN+="/bin/systemctl --no-block stop python3-validity.service"
+
+LABEL="synaptics_validity_end"

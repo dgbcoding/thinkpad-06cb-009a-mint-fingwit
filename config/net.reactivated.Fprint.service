@@ -1,0 +1,5 @@
+[D-BUS Service]
+Name=net.reactivated.Fprint
+Exec=/usr/local/lib/open-fprintd/open-fprintd
+User=root
+SystemdService=open-fprintd.service

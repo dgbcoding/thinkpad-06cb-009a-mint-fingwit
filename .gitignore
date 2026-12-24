@@ -1,0 +1,10 @@
+backups/
+__pycache__/
+*.py[cod]
+build/
+dist/
+*.egg-info/
+*.tar.gz
+*.exe
+*.xpfwext
+.DS_Store
